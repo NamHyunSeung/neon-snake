@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Snake</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:#05030f;color:#0ff;font-family:'Segoe UI',sans-serif}
+  h1{margin:0;letter-spacing:6px;text-shadow:0 0 8px #0ff,0 0 24px #0ff}
+  #bar{display:flex;gap:24px;align-items:center;font-size:18px;text-shadow:0 0 8px #0ff}
+  #bar b{color:#f0f;text-shadow:0 0 8px #f0f}
+  select,button{background:#0a0620;color:#0ff;border:1px solid #0ff;border-radius:6px;padding:6px 10px;font-size:16px;
+    box-shadow:0 0 8px #0ff;cursor:pointer}
+  canvas{border:2px solid #f0f;box-shadow:0 0 20px #f0f,inset 0 0 20px #408;background:#0a0620;max-width:95vw}
+  small{color:#8a8;opacity:.8}
+</style>
+</head>
+<body>
+<h1>NEON SNAKE</h1>
+<div id="bar">
+  <span>점수 <b id="score">0</b></span>
+  <span>최고 <b id="best">0</b></span>
+  <label>난이도
+    <select id="diff">
+      <option value="140">쉬움</option>
+      <option value="95" selected>보통</option>
+      <option value="60">어려움</option>
+      <option value="38">지옥</option>
+    </select>
+  </label>
+  <button id="restart">다시 시작</button>
+</div>
+<canvas id="c" width="480" height="480"></canvas>
+<small>방향키: 이동 · 스페이스: 일시정지 · 아무 방향키: 시작</small>
+
+<script>
+const N = 24, S = 20;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const diff = $('diff');
+let snake, dir, queue, food, score, timer, state; // state: ready | run | pause | over
+
+let best = 0;
+try { best = +localStorage.getItem('neonSnakeBest') || 0 } catch {}
+$('best').textContent = best;
+
+function reset() {
+  clearInterval(timer);
+  snake = [{x: 12, y: 12}, {x: 11, y: 12}, {x: 10, y: 12}];
+  dir = {x: 1, y: 0}; queue = []; score = 0; state = 'ready';
+  $('score').textContent = 0;
+  placeFood(); draw();
+}
+function placeFood() {
+  do { food = {x: Math.random() * N | 0, y: Math.random() * N | 0} }
+  while (snake.some(s => s.x === food.x && s.y === food.y));
+}
+function start() {
+  state = 'run';
+  clearInterval(timer);
+  timer = setInterval(step, +diff.value);
+}
+function step() {
+  if (queue.length) dir = queue.shift();
+  const h = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+  const eat = h.x === food.x && h.y === food.y;
+  const body = eat ? snake : snake.slice(0, -1); // tail moves away unless growing
+  if (h.x < 0 || h.y < 0 || h.x >= N || h.y >= N || body.some(s => s.x === h.x && s.y === h.y)) return gameOver();
+  snake.unshift(h);
+  if (eat) {
+    score += 10; $('score').textContent = score; placeFood();
+  } else snake.pop();
+  draw();
+}
+function gameOver() {
+  clearInterval(timer); state = 'over';
+  if (score > best) {
+    best = score; $('best').textContent = best;
+    try { localStorage.setItem('neonSnakeBest', best) } catch {}
+  }
+  draw();
+}
+function glow(color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.fillStyle = color }
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(0,255,255,.06)';
+  for (let i = 0; i <= N; i++) {
+    ctx.beginPath(); ctx.moveTo(i * S, 0); ctx.lineTo(i * S, cv.height); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * S); ctx.lineTo(cv.width, i * S); ctx.stroke();
+  }
+  glow('#f0f', 18);
+  ctx.beginPath(); ctx.arc(food.x * S + S / 2, food.y * S + S / 2, S / 2 - 3, 0, 7); ctx.fill();
+  snake.forEach((s, i) => {
+    glow(i ? '#0ff' : '#fff', i ? 12 : 20);
+    ctx.fillRect(s.x * S + 2, s.y * S + 2, S - 4, S - 4);
+  });
+  ctx.shadowBlur = 0;
+  if (state !== 'run') {
+    ctx.fillStyle = 'rgba(5,3,15,.65)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const msg = {ready: '방향키로 시작', pause: '일시정지', over: `GAME OVER · ${score}점`}[state];
+    glow('#0ff', 16); ctx.font = 'bold 30px Segoe UI'; ctx.textAlign = 'center';
+    ctx.fillText(msg, cv.width / 2, cv.height / 2);
+    if (state === 'over') { ctx.font = '16px Segoe UI'; ctx.fillText('방향키로 다시 시작', cv.width / 2, cv.height / 2 + 34) }
+    ctx.shadowBlur = 0;
+  }
+}
+const keys = {ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1}, ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}};
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault();
+    if (state === 'run') { state = 'pause'; clearInterval(timer); draw() }
+    else if (state === 'pause') start();
+    return;
+  }
+  const d = keys[e.key];
+  if (!d) return;
+  e.preventDefault();
+  if (state === 'over') reset();
+  const last = queue.length ? queue[queue.length - 1] : dir;
+  if (d.x === -last.x && d.y === -last.y || d.x === last.x && d.y === last.y) { if (state === 'run') return }
+  else if (queue.length < 3) queue.push(d);
+  if (state === 'ready' || state === 'pause') start();
+});
+diff.addEventListener('change', () => { diff.blur(); if (state === 'run') start() });
+$('restart').addEventListener('click', () => { $('restart').blur(); reset() });
+reset();
+</script>
+</body>
+</html>
