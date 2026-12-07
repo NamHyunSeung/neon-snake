@@ -1,5 +1,5 @@
 # Neon Snake
-n**플레이: https://namhyunseung.github.io/neon-snake/**
+**플레이: https://namhyunseung.github.io/neon-snake/**
 
 방향키로 조작하는 네온 스타일 뱀 게임. 설치 없이 `index.html`을 브라우저로 열면 실행됩니다.
 
